@@ -9,6 +9,9 @@ FPS = 60
 DT = 1 / FPS
 NODE_RADIUS = 3
 MAX_BEND = 35
+DAMPING = 0.98
+GRAVITY = 180
+TARGET_STRENGTH = 0.08
 BACKGROUND = (22, 30, 46)
 
 
@@ -32,19 +35,23 @@ class RigidBody:
     def integrate(self, dt, force, torque):
         acceleration = pygame.Vector2(force) / self.mass
         self.velocity += acceleration * dt
-        self.velocity *= 0.98
+        self.velocity *= DAMPING
         self.position += self.velocity * dt
         self.angular_velocity += torque / self.inertia * dt
-        self.angular_velocity *= 0.98
+        self.angular_velocity *= DAMPING
         self.angle += self.angular_velocity * dt
-        for axis in range(2):
-            limit = WIDTH if axis == 0 else HEIGHT
-            if self.position[axis] < self.radius:
-                self.position[axis] = self.radius
-                self.velocity[axis] = 0
-            if self.position[axis] > limit - self.radius:
-                self.position[axis] = limit - self.radius
-                self.velocity[axis] = 0
+        if self.position.x < self.radius:
+            self.position.x = self.radius
+            self.velocity.x = 0
+        if self.position.x > WIDTH - self.radius:
+            self.position.x = WIDTH - self.radius
+            self.velocity.x = 0
+        if self.position.y < self.radius:
+            self.position.y = self.radius
+            self.velocity.y = 0
+        if self.position.y > HEIGHT - self.radius:
+            self.position.y = HEIGHT - self.radius
+            self.velocity.y = 0
 
     def anchor_at(self, angle):
         direction = pygame.Vector2(math.cos(angle + self.angle),
@@ -67,17 +74,17 @@ class Tentacle:
         self.nodes[0].previous_position = pygame.Vector2(position)
 
     def integrate_verlet(self, dt):
-        gravity = pygame.Vector2(0, 180)
+        gravity = pygame.Vector2(0, GRAVITY)
         for node in self.nodes:
             if not node.pinned:
                 old_position = node.position.copy()
                 movement = node.position - node.previous_position
-                node.position += movement * 0.98 + gravity * dt * dt
+                node.position += movement * DAMPING + gravity * dt * dt
                 node.previous_position = old_position
 
     def guide_tip_to_target(self, target):
         tip = self.nodes[-1]
-        tip.position += (pygame.Vector2(target) - tip.position) * 0.08
+        tip.position += (pygame.Vector2(target) - tip.position) * TARGET_STRENGTH
 
     def satisfy_distance(self):
         for index in range(len(self.nodes) - 1):
@@ -191,8 +198,8 @@ def draw_world(screen, world, target, show_nodes, font, small_font, fps, physics
              'C': '+ target', 'D': '+ circle collision'}
     status = world.mode + '  ' + names[world.mode]
     screen.blit(font.render(status, True, (235, 239, 245)), (20, 18))
-    status = 'Tentacles: %d   Iterations: %d   FPS: %.0f   Physics: %.2f ms' % (
-        len(world.tentacles), world.iterations, fps, physics_ms)
+    status = f'Tentacles: {len(world.tentacles)}   Iterations: {world.iterations}'
+    status += f'   FPS: {fps:.0f}   Physics: {physics_ms:.2f} ms'
     screen.blit(small_font.render(status, True, (200, 212, 225)), (20, 53))
     lines = ['Arrows: move   Q/E: rotate   Mouse: target',
              'A/B/C/D: compare   1/2/3: 1/10/30 tentacles',
@@ -226,8 +233,13 @@ def main():
                 elif event.key in (pygame.K_a, pygame.K_b, pygame.K_c, pygame.K_d):
                     world = World(len(world.tentacles), pygame.key.name(event.key).upper(), world.iterations)
                 elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                    counts = {pygame.K_1: 1, pygame.K_2: 10, pygame.K_3: 30}
-                    world = World(counts[event.key], world.mode, world.iterations)
+                    if event.key == pygame.K_1:
+                        count = 1
+                    elif event.key == pygame.K_2:
+                        count = 10
+                    else:
+                        count = 30
+                    world = World(count, world.mode, world.iterations)
                 elif event.key == pygame.K_EQUALS or event.key == pygame.K_KP_PLUS:
                     world.iterations = min(20, world.iterations + 1)
                 elif event.key == pygame.K_MINUS or event.key == pygame.K_KP_MINUS:
