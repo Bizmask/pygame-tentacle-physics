@@ -9,7 +9,6 @@ WIDTH = 1000
 HEIGHT = 700
 FPS = 60
 DT = 1 / FPS
-NODE_RADIUS = 3
 MAX_BEND = 35
 DAMPING = 0.98
 GRAVITY = 180
@@ -123,16 +122,13 @@ class Tentacle:
             self.satisfy_distance()
             self.satisfy_bend()
 
-    def draw(self, screen, show_nodes):
+    def draw(self, screen):
         for index in range(len(self.nodes) - 1):
             width = max(3, 11 - index)
             start = self.nodes[index].position
             end = self.nodes[index + 1].position
             pygame.draw.line(screen, (108, 209, 188), start, end, width)
             pygame.draw.circle(screen, (108, 209, 188), start, width // 2)
-        if show_nodes:
-            for node in self.nodes:
-                pygame.draw.circle(screen, (255, 216, 126), node.position, NODE_RADIUS)
 
 
 class World:
@@ -159,11 +155,11 @@ class World:
             tentacle.update(dt, goal, self.iterations)
 
 
-def draw_world(screen, world, target, show_nodes):
+def draw_world(screen, world, target):
     screen.fill(BACKGROUND)
     pygame.draw.circle(screen, (252, 221, 121), target, 8, 2)
     for tentacle in world.tentacles:
-        tentacle.draw(screen, show_nodes)
+        tentacle.draw(screen)
     pygame.draw.circle(screen, (68, 163, 155), world.body.position, world.body.radius)
     for x in (-11, 11):
         eye = pygame.Vector2(x, -9).rotate(math.degrees(world.body.angle))
@@ -177,7 +173,6 @@ def main():
     pygame.display.set_caption('2D Tentacle Physics')
     clock = pygame.time.Clock()
     world = World()
-    show_nodes = True
     accumulator = 0
     running = True
     while running:
@@ -189,17 +184,6 @@ def main():
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
-                elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                    count = [1, 10, 30][event.key - pygame.K_1]
-                    world = World(count, world.iterations)
-                elif event.key == pygame.K_EQUALS or event.key == pygame.K_KP_PLUS:
-                    world.iterations = min(20, world.iterations + 1)
-                elif event.key == pygame.K_MINUS or event.key == pygame.K_KP_MINUS:
-                    world.iterations = max(1, world.iterations - 1)
-                elif event.key == pygame.K_SPACE:
-                    show_nodes = not show_nodes
-                elif event.key == pygame.K_r:
-                    world = World(len(world.tentacles), world.iterations)
         keys = pygame.key.get_pressed()
         force = pygame.Vector2(keys[pygame.K_RIGHT] - keys[pygame.K_LEFT],
                                keys[pygame.K_DOWN] - keys[pygame.K_UP]) * 1200
@@ -208,7 +192,7 @@ def main():
         while accumulator >= DT:
             world.step(DT, target, force, torque)
             accumulator -= DT
-        draw_world(screen, world, target, show_nodes)
+        draw_world(screen, world, target)
         pygame.display.flip()
     pygame.quit()
 
