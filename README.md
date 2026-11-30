@@ -19,6 +19,7 @@ Windows에서는 동봉한 `TentacleDemo.exe`를 실행해도 됩니다.
 | Q / E | 몸체에 토크를 가해 회전 |
 | 마우스 | 촉수 끝의 목표점 이동 |
 | A / B / C / D | 비교 모드 전환 |
+| I | FABRIK 역운동학 모드 |
 | 1 / 2 / 3 | 촉수 수 1 / 10 / 30개 |
 | + / - | 제약 반복 횟수 변경, 1~20회 |
 | Space | 마디 표시 전환 |
@@ -53,8 +54,13 @@ Windows에서는 동봉한 `TentacleDemo.exe`를 실행해도 됩니다.
 | B | A + 두 칸 떨어진 마디의 최소 거리로 굽힘 완화 |
 | C | B + 목표점 방향으로 끝마디 위치 8% 보정 |
 | D | C + 원형 장애물 안에 들어간 자유 마디를 경계로 이동 |
+| I | FABRIK로 목표 위치와 마디 간격을 맞추는 순수 IK 비교 |
 
 A는 기존 로프 시뮬레이션에서 쓰는 기본 계산을 같은 코드 안에 넣은 비교 기준입니다. 외부 GitHub 코드를 그대로 실행해서 속도를 비교한 실험은 아닙니다. C는 IK의 목표점 개념을 참고해 끝마디를 조금씩 옮기는 방식이며, FABRIK 알고리즘 전체를 구현한 것은 아닙니다.
+
+I 모드에는 [saleone/pyfabrik](https://github.com/saleone/pyfabrik)의 `FabrikBase._iterate`를 Pygame 좌표에 맞게 수정한 FABRIK를 사용합니다. 끝을 목표에 놓고 뿌리 방향으로 간격을 맞춘 뒤, 뿌리를 몸체에 다시 붙이고 끝 방향으로 간격을 맞춥니다. 허용 오차는 0.1픽셀이고 반복 횟수는 상한입니다. 목표가 전체 길이 198픽셀보다 멀면 목표 방향으로 촉수를 폅니다.
+
+I 모드는 중력·관성·굽힘 제한·장애물 충돌을 적용하지 않는 별도 비교 모드입니다. 따라서 C나 D와 목표 오차·시간을 비교할 때 적용한 조건이 다르다는 점도 함께 봐야 합니다. IK로 정한 위치는 이전 위치에도 복사해 물리 모드의 이동량으로 남지 않게 합니다.
 
 굽힘은 이웃한 두 구간의 길이가 L일 때 양끝 사이 거리가 `2L*cos(35도/2)` 이상이 되도록 보정합니다. 구간 길이가 정확할 때 35도 제한과 대응하며, 반복 횟수가 적거나 충돌로 길이가 어긋나면 실제 각도는 35도를 넘을 수 있습니다. 목표점 보정은 반복 횟수와 관계없이 물리 시간 단계마다 한 번 적용합니다.
 
@@ -74,6 +80,8 @@ python -m unittest discover -s tests -v
 
 길이·목표점 거리는 측정 구간 전체의 평균을, 굽힘·침투는 측정 구간에서 가장 큰 값을 기록합니다. `penetrating_node_samples`는 원 안에 들어간 자유 마디 수를 시간·반복 실행에 걸쳐 합친 값입니다. 계산량은 촉수 수 T, 마디 수 N, 반복 수 K에 대해 대략 O(TNK)입니다.
 
+CSV의 `solver`와 기능별 열은 각 모드에서 어떤 계산이 켜져 있는지 나타냅니다. I의 굽힘·침투 값도 좌표에서 측정한 수치이지만, 해당 제약을 적용한 결과는 아닙니다. I의 `iterations`는 허용 오차에 도달하면 일찍 끝나는 최대 반복 횟수입니다.
+
 ## 한계
 
 몸체가 움직이면 촉수 뿌리도 따라 움직이지만, 촉수가 몸체를 잡아당기는 반작용은 계산하지 않습니다. 원 충돌은 자유 마디만 검사하므로 마디 사이 선분은 원을 통과할 수 있습니다. 몸체와 장애물의 충돌, 촉수끼리의 충돌, 마찰과 반발은 포함하지 않습니다.
@@ -82,9 +90,7 @@ python -m unittest discover -s tests -v
 
 ## 참고
 
-- 수업 `[SWCON211] LectureNote_04_Physics`: Pygame 구조, Euler, Verlet 적분(슬라이드 41~42)
-- 수업 `Rigid Body Dynamics`: F=ma, 토크, 각가속도, 감쇠
-- 수업 `Collision Detection`: 원 사이 겹침 검사(p.25)
 - [ShreyasNanda / Soft-Body-Rope-and-Cloth-Simulator](https://github.com/ShreyasNanda/Soft-Body-Rope-and-Cloth-Simulator/blob/main/2D%20Rope%20simulator.py): 현재·이전 위치를 갖는 점과 인접 링크 길이 반복 보정 방식 참고
+- [saleone / pyfabrik](https://github.com/saleone/pyfabrik/blob/6649754f045f9e50af26e9d3675ec9dcfa41e7b2/pyfabrik/__init__.py): I 모드의 FABRIK 두 방향 반복을 가져와 수정. 외부 구현의 사용 범위와 수정 사항은 `THIRD_PARTY_NOTICES.md`, MIT 원문은 `LICENSES/pyfabrik_LICENSE.txt`에 있습니다.
 
 보고서의 코드 설명과 발표 대본은 이 구현을 기준으로 작성했습니다. 제출 전에는 실행 결과와 참고 범위, 본인이 검토·수정한 내용을 확인해야 합니다.

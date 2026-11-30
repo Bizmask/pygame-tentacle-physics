@@ -81,6 +81,12 @@ def benchmark_case(count, mode, iterations):
         'mode': mode,
         'tentacles': count,
         'iterations': iterations,
+        'solver': 'FABRIK' if mode == 'I' else 'Verlet + constraints',
+        'tentacle_dynamics': mode != 'I',
+        'bend_constraint': mode in ['B', 'C', 'D'],
+        'target_guidance': mode in ['C', 'D', 'I'],
+        'circle_collision': mode == 'D',
+        'iteration_rule': 'max_passes_until_0.1px' if mode == 'I' else 'fixed_passes',
         'physics_ms_median': round(statistics.median(repeat_times), 4),
         'physics_ms_min': round(min(repeat_times), 4),
         'physics_ms_max': round(max(repeat_times), 4),
@@ -96,7 +102,7 @@ def main():
     results = []
     cases = []
     for count in [1, 10, 30]:
-        for mode in ['A', 'B', 'C', 'D']:
+        for mode in ['A', 'B', 'C', 'D', 'I']:
             cases.append((count, mode, 6))
     for iterations in [1, 3, 10]:
         cases.append((10, 'D', iterations))

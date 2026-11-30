@@ -1,6 +1,7 @@
 import math
 import pygame
 import time
+from fabrik_ik import solve_fabrik_positions
 
 
 WIDTH = 1000
@@ -86,6 +87,15 @@ class Tentacle:
         tip = self.nodes[-1]
         tip.position += (pygame.Vector2(target) - tip.position) * TARGET_STRENGTH
 
+    def solve_fabrik(self, target, iterations=6):
+        positions = []
+        for node in self.nodes:
+            positions.append(node.position)
+        positions = solve_fabrik_positions(positions, self.segment_length, target, iterations)
+        for index in range(len(self.nodes)):
+            self.nodes[index].position = positions[index]
+            self.nodes[index].previous_position = positions[index].copy()
+
     def satisfy_distance(self):
         for index in range(len(self.nodes) - 1):
             first = self.nodes[index]
@@ -132,6 +142,9 @@ class Tentacle:
                     node.position = pygame.Vector2(center) + direction * (radius + NODE_RADIUS)
 
     def update(self, dt, target, obstacle_center, obstacle_radius, mode, iterations):
+        if mode == 'I':
+            self.solve_fabrik(target, iterations)
+            return
         self.integrate_verlet(dt)
         if mode == 'C' or mode == 'D':
             self.guide_tip_to_target(target)
@@ -195,14 +208,15 @@ def draw_world(screen, world, target, show_nodes, font, small_font, fps, physics
         pygame.draw.circle(screen, (245, 246, 240), world.body.position + eye, 7)
         pygame.draw.circle(screen, (22, 30, 46), world.body.position + eye + (2, 0), 3)
     names = {'A': 'Verlet + distance', 'B': '+ bend limit',
-             'C': '+ target', 'D': '+ circle collision'}
+             'C': '+ target', 'D': '+ circle collision',
+             'I': 'FABRIK (no gravity / collision)'}
     status = world.mode + '  ' + names[world.mode]
     screen.blit(font.render(status, True, (235, 239, 245)), (20, 18))
     status = f'Tentacles: {len(world.tentacles)}   Iterations: {world.iterations}'
     status += f'   FPS: {fps:.0f}   Physics: {physics_ms:.2f} ms'
     screen.blit(small_font.render(status, True, (200, 212, 225)), (20, 53))
     lines = ['Arrows: move   Q/E: rotate   Mouse: target',
-             'A/B/C/D: compare   1/2/3: 1/10/30 tentacles',
+             'A/B/C/D: physics   I: IK   1/2/3: 1/10/30 tentacles',
              '+/-: iterations   SPACE: nodes   R: reset   ESC: quit']
     for index in range(len(lines)):
         screen.blit(small_font.render(lines[index], True, (200, 212, 225)),
@@ -230,7 +244,7 @@ def main():
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
-                elif event.key in (pygame.K_a, pygame.K_b, pygame.K_c, pygame.K_d):
+                elif event.key in (pygame.K_a, pygame.K_b, pygame.K_c, pygame.K_d, pygame.K_i):
                     world = World(len(world.tentacles), pygame.key.name(event.key).upper(), world.iterations)
                 elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
                     if event.key == pygame.K_1:

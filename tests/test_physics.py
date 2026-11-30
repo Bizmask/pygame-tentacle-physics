@@ -127,5 +127,100 @@ class PhysicsBehaviorTests(unittest.TestCase):
         self.assertTrue(penetrated_c)
 
 
+class FabrikBehaviorTests(unittest.TestCase):
+    def assert_chain_lengths(self, chain):
+        for index in range(len(chain.nodes) - 1):
+            first = chain.nodes[index].position
+            second = chain.nodes[index + 1].position
+            self.assertAlmostEqual((second - first).length(), chain.segment_length, places=6)
+
+    def assert_finite_chain(self, chain):
+        for node in chain.nodes:
+            self.assertTrue(math.isfinite(node.position.x))
+            self.assertTrue(math.isfinite(node.position.y))
+
+    def test_fabrik_reaches_target_and_preserves_root_and_lengths(self):
+        chain = Tentacle((100, 100), 0)
+        target = pygame.Vector2(230, 165)
+        root = chain.nodes[0].position.copy()
+        chain.solve_fabrik(target, iterations=100)
+        self.assertLessEqual((chain.nodes[-1].position - target).length(), 0.1)
+        self.assertEqual(chain.nodes[0].position, root)
+        self.assert_chain_lengths(chain)
+        self.assert_finite_chain(chain)
+        for node in chain.nodes:
+            self.assertEqual(node.previous_position, node.position)
+
+    def test_fabrik_unreachable_target_extends_without_stretching(self):
+        chain = Tentacle((100, 100), 0)
+        root = chain.nodes[0].position.copy()
+        target = root + pygame.Vector2(300, 120)
+        direction = (target - root).normalize()
+        reach = chain.segment_length * (len(chain.nodes) - 1)
+        chain.solve_fabrik(target, iterations=100)
+        self.assertEqual(chain.nodes[0].position, root)
+        self.assertLess((chain.nodes[-1].position - (root + direction * reach)).length(), 0.000001)
+        self.assertAlmostEqual((chain.nodes[-1].position - target).length(),
+                               (target - root).length() - reach, places=6)
+        self.assert_chain_lengths(chain)
+
+    def test_fabrik_handles_collinear_target_inside_chain(self):
+        chain = Tentacle((100, 100), 0)
+        target = pygame.Vector2(150, 100)
+        chain.solve_fabrik(target, iterations=100)
+        self.assertLessEqual((chain.nodes[-1].position - target).length(), 0.1)
+        self.assertEqual(chain.nodes[0].position, pygame.Vector2(100, 100))
+        self.assert_chain_lengths(chain)
+        self.assert_finite_chain(chain)
+
+    def test_fabrik_handles_target_at_root(self):
+        chain = Tentacle((100, 100), 0)
+        target = chain.nodes[0].position.copy()
+        chain.solve_fabrik(target, iterations=100)
+        self.assertLessEqual((chain.nodes[-1].position - target).length(), 0.1)
+        self.assertEqual(chain.nodes[0].position, target)
+        self.assert_chain_lengths(chain)
+        self.assert_finite_chain(chain)
+
+    def test_fabrik_keeps_roots_attached_to_moving_body(self):
+        world = World(10, 'I', 12)
+        for step in range(60):
+            world.step(DT, (580, 390), (1000, 200), 3000)
+            for chain in world.tentacles:
+                expected = world.body.anchor_at(chain.local_angle)
+                self.assertLess((chain.nodes[0].position - expected).length(), 0.000001)
+                self.assert_chain_lengths(chain)
+                self.assert_finite_chain(chain)
+
+    def test_fabrik_bypasses_dynamic_bend_and_collision_steps(self):
+        world = World(1, 'I', 100)
+        chain = world.tentacles[0]
+        target = world.obstacle_center - pygame.Vector2(28, 0)
+        with patch.object(chain, 'integrate_verlet') as verlet:
+            with patch.object(chain, 'satisfy_bend') as bend:
+                with patch.object(chain, 'resolve_circle_collision') as collision:
+                    world.step(DT, target)
+        verlet.assert_not_called()
+        bend.assert_not_called()
+        collision.assert_not_called()
+        self.assertLessEqual((chain.nodes[-1].position - world.obstacle_center).length(), 0.1)
+        self.assert_chain_lengths(chain)
+
+    def test_main_selects_fabrik_mode(self):
+        events = [[pygame.event.Event(pygame.KEYDOWN, key=pygame.K_i)],
+                  [pygame.event.Event(pygame.QUIT)]]
+        captured = []
+
+        def capture(screen, world, target, show_nodes, font, small_font, fps, physics_ms):
+            captured.append(world.mode)
+
+        with patch.dict(os.environ, {'SDL_VIDEODRIVER': 'dummy'}):
+            with patch('tentacle_demo.pygame.event.get', side_effect=events):
+                with patch('tentacle_demo.pygame.mouse.get_pos', return_value=(580, 390)):
+                    with patch('tentacle_demo.draw_world', side_effect=capture):
+                        tentacle_demo.main()
+        self.assertEqual(captured, ['I', 'I'])
+
+
 if __name__ == '__main__':
     unittest.main()
