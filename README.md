@@ -5,7 +5,6 @@ Verlet 적분으로 촉수 마디를 움직이고, 마디 간격과 굽힘을 �
 ## 실행
 
 ```bash
-pip install -r requirements.txt
 python tentacle_demo.py
 ```
 
